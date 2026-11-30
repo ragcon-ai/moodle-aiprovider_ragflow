@@ -1,6 +1,6 @@
 # Tests – aiprovider_ragflow
 
-**Plugin version:** `2026113001` (release `0.7.2`) — update this line whenever the tests or the plugin
+**Plugin version:** `2026113002` (release `0.7.3`) — update this line whenever the tests or the plugin
 version change.
 
 PHPUnit tests for this plugin. They run automatically in the bundled **moodle-plugin-ci** GitHub Actions

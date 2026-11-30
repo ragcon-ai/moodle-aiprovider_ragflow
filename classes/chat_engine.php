@@ -114,12 +114,9 @@ class chat_engine {
         if (!$record || $record->configdata === '') {
             return null;
         }
-        // Block config is a Moodle-written stdClass (base64(serialize(...))); restrict unserialize to
-        // stdClass so a tampered configdata cannot trigger PHP object-injection gadget chains.
-        $c = unserialize(base64_decode($record->configdata), ['allowed_classes' => ['stdClass']]);
-        if (!is_object($c)) {
-            return null;
-        }
+        // Core's unserialize_object() only ever creates a stdClass, so a tampered configdata cannot trigger
+        // PHP object-injection gadget chains.
+        $c = unserialize_object(base64_decode($record->configdata));
         $chatid = trim((string) ($c->chatid ?? ''));
         if ($chatid === '') {
             return null;

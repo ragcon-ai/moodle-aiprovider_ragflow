@@ -25,7 +25,7 @@
 defined('MOODLE_INTERNAL') || die();
 
 $plugin->component = 'aiprovider_ragflow';
-$plugin->version   = 2026113001;
+$plugin->version   = 2026113002;
 $plugin->requires  = 2025041400; // Moodle 5.0 (minimum; supports 5.0-5.2).
 $plugin->maturity  = MATURITY_BETA;
-$plugin->release   = '0.7.2';
+$plugin->release   = '0.7.3';

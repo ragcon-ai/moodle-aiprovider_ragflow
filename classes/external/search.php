@@ -325,12 +325,9 @@ class search extends external_api {
         if (!$record || $record->configdata === '') {
             return $default;
         }
-        // Block config is a Moodle-written stdClass; restrict unserialize to stdClass so a tampered
-        // configdata cannot trigger PHP object-injection gadget chains.
-        $config = unserialize(base64_decode($record->configdata), ['allowed_classes' => ['stdClass']]);
-        if (!is_object($config)) {
-            return $default;
-        }
+        // Core's unserialize_object() only ever creates a stdClass, so a tampered configdata cannot trigger
+        // PHP object-injection gadget chains.
+        $config = unserialize_object(base64_decode($record->configdata));
         $datasets = [];
         foreach ((array) ($config->datasets ?? []) as $dsid) {
             $dsid = trim((string) $dsid);
