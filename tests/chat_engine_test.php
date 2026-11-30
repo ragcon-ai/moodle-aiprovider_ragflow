@@ -116,11 +116,35 @@ final class chat_engine_test extends \advanced_testcase {
         $this->assertSame('network', self::call('classify_error', ['Connection timeout']));
         $this->assertSame('network', self::call('classify_error', ['Guzzle exception thrown']));
         $this->assertSame('unexpected', self::call('classify_error', ['something odd happened']));
+        $this->assertSame('modelmissing', self::call('classify_error', ["no choices: llm_id ba91 doesn't exist"]));
+        $this->assertSame('modelmissing', self::call('classify_error', ["LookupError('Provider  not found for model ba91.')"]));
         // The exact detail strings the session/stateless helpers now emit must classify as intended, so the
         // technical cause surfaced in the drawer/dashboard carries the right coarse type for analytics.
         $this->assertSame('http_5xx', self::call('classify_error', ['HTTP 502']));
         $this->assertSame('network', self::call('classify_error', ['request exception: Could not resolve host']));
         $this->assertSame('embedding', self::call('classify_error', ['RAGflow code 102: embedding model unavailable']));
+    }
+
+    /**
+     * model_missing_message(): privileged viewers get the fix, others a neutral line, other causes none.
+     *
+     * @return void
+     */
+    public function test_model_missing_message(): void {
+        $this->resetAfterTest();
+        $user = $this->getDataGenerator()->create_user();
+        $detail = "no choices: llm_id ba91 doesn't exist";
+        $admin = (int) get_admin()->id;
+        $this->assertSame(
+            get_string('error:modelmissing_detail', 'aiprovider_ragflow', 'chat1234…'),
+            chat_engine::model_missing_message($detail, 'chat12345678', $admin)
+        );
+        $this->assertSame(
+            get_string('error:modelmissing', 'aiprovider_ragflow'),
+            chat_engine::model_missing_message($detail, 'chat12345678', (int) $user->id)
+        );
+        $this->assertNull(chat_engine::model_missing_message('HTTP 502', 'chat12345678', $admin));
+        $this->assertNull(chat_engine::model_missing_message('embedding model failed', 'chat12345678', $admin));
     }
 
     /**
@@ -130,6 +154,8 @@ final class chat_engine_test extends \advanced_testcase {
      */
     public function test_strip_markers(): void {
         $this->assertSame('Hello world', self::call('strip_markers', ['Hello [ID:1] world [ID:23]']));
+        // Some models put a space into the marker.
+        $this->assertSame('Hello world', self::call('strip_markers', ['Hello [ID: 1] world [ID: 23]']));
         $this->assertSame('No markers here', self::call('strip_markers', ['No markers here']));
         $this->assertSame('', self::call('strip_markers', ['   ']));
     }
@@ -212,7 +238,7 @@ final class chat_engine_test extends \advanced_testcase {
             $chunk(0.05, 'Image.jpeg', 'docB'), // Very low similarity image – must still be kept (no floor).
         ];
         // With proxy = true no dataset-document URL lookup (network) is needed; base/key empty.
-        $answer = 'Alpha [ID:0]. Beta [ID:1]. Gamma [ID:0]. Delta [ID:5].';
+        $answer = 'Alpha [ID:0]. Beta [ID: 1]. Gamma [ID: 0]. Delta [ID:5].';
         [$rewritten, $sources] = self::call('cited_sources', [$answer, $chunks, 0, 1, true, '', '']);
 
         // Two distinct sources, numbered in first-cited order; the low-similarity image is kept.

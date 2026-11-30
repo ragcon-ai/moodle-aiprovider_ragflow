@@ -66,16 +66,11 @@ if ($sig !== '') {
     $contextid = required_param('contextid', PARAM_INT);
     $action    = required_param('action', PARAM_ALPHANUMEXT);
     $context   = \core\context::instance_by_id($contextid, MUST_EXIST);
-    // Access to the context the generated content lives in: for a course/activity context this enforces
-    // enrolment/visibility (throws, not redirects); for a site-level context require_login() above is it.
-    $coursecontext = $context->get_course_context(false);
-    if ($coursecontext && (int) $coursecontext->instanceid !== SITEID) {
-        require_login($coursecontext->instanceid, false, null, false, true);
-    }
-    // The document must belong to the text action's assistant knowledge base, so a crafted URL cannot pull
-    // an unrelated dataset. Credentials are resolved server-side from the enabled provider.
-    $authz = \aiprovider_ragflow\helper::action_download_context($action);
-    if ($authz === null || !in_array($dataset, $authz->datasets, true)) {
+    // Access to the context the generated content lives in, the document belonging to the text action's
+    // assistant KB, and access to the course/activity the document comes from. Credentials are resolved
+    // server-side from the enabled provider.
+    $authz = \aiprovider_ragflow\local\access::action_document($context, $action, $dataset, $document);
+    if ($authz === null) {
         throw new \moodle_exception('error:downloaddenied', 'aiprovider_ragflow');
     }
     $baseurl = $authz->base;

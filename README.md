@@ -22,7 +22,7 @@ RAGflow credentials and knowledge bases are configured once and reused across th
   block), including optional **conversation memory** and **long-term memory** built on RAGflow's native
   Memory.
 * A **per-user rate limit** for the chat engine; the core AI actions also respect Moodle's own rate limits.
-* Stores **no personal data by default**.
+* Keeps personal data to a minimum and declares it — see *Privacy and GDPR*.
 
 ## Requirements ##
 
@@ -50,8 +50,11 @@ Full setup and usage documentation: <https://docs.ragcon.ai/moodle-ragflow/plugi
 
 ## Privacy and GDPR ##
 
-* Implements the **Moodle Privacy API**. By default the plugin stores **no personal data**; prompts submitted
-  through the core AI subsystem are sent to the configured RAGflow service for processing.
+* Implements the **Moodle Privacy API**. What a user types (prompts, questions, search queries) is **sent to
+  the configured RAGflow service** and may contain personal data. Without the options below, the plugin itself
+  stores only the user's private-mode preference (Moodle's AI subsystem keeps its own record of AI actions).
+* With the optional **RAGflow Dashboard** installed, usage entries that name the user are passed to it; with its
+  debug capture on, also the content. Each feature can additionally write usage entries to the **Moodle log**.
 * With a feature's **conversation memory** or **long-term memory** enabled, per-user RAGflow session
   references — and, for long-term memory, durable per-user facts in RAGflow's Memory — are kept so a
   conversation can continue and be recalled. These are pruned on a schedule and removed on user deletion and
@@ -79,6 +82,15 @@ Professional support and web hosting for RAGflow + Moodle are available from **R
 * RAGflow — <https://ragflow.io>
 
 ## Changelog ##
+
+### 0.7.2 ###
+
+* **Security.** Stricter access checks for chat answers, document links and saved content. We recommend
+  updating all plugins of the suite.
+* **Fix: assistants and models.** Assistants created from Moodle are complete on RAGflow 0.27, text actions
+  follow a changed assistant model, and a missing model is reported clearly.
+* **Fix: citations.** Citation markers written with a space are recognised.
+* **Privacy.** The privacy information names the optional dashboard and Moodle log entries.
 
 ### 0.7.1 ###
 

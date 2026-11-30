@@ -57,6 +57,7 @@ class chat_reset extends external_api {
         $context = \context::instance_by_id($contextid);
         self::validate_context($context);
         require_login(null, false);
+        \aiprovider_ragflow\local\access::require_placement_component($component);
 
         \aiprovider_ragflow\chat_engine::reset($component, (int) $USER->id);
         return ['success' => true];

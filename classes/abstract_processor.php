@@ -33,6 +33,9 @@ use Psr\Http\Message\UriInterface;
  * @license    http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
  */
 abstract class abstract_processor extends process_base {
+    /** @var string|null The resolved llm_id, looked up once per processed action. */
+    private ?string $model = null;
+
     /**
      * Get the endpoint URI, built from the provider base URL + the action's chat id:
      * {baseurl}/api/v1/chats_openai/{chatid}/chat/completions
@@ -106,7 +109,11 @@ abstract class abstract_processor extends process_base {
     }
 
     /**
-     * Get the model to use (the RAGflow llm_id).
+     * Get the model to use (the RAGflow llm_id of the action's chat assistant).
+     *
+     * Read live from the assistant, like the chat engine does: when the assistant's model is changed in
+     * RAGflow its llm_id changes too, and an outdated one fails once RAGflow no longer knows it. The llm_id
+     * stored at config time is only the fallback for a failed lookup.
      *
      * Trimmed on purpose: RAGflow validates the model as a registered llm_id, and a stray
      * trailing space makes it fail with "101 llm_id doesn't exist".
@@ -114,9 +121,15 @@ abstract class abstract_processor extends process_base {
      * @return string
      */
     protected function get_model(): string {
-        // Stored at config time as the selected chat assistant's llm_id (RAGflow ignores it for
-        // model selection but requires + validates it). Trimmed on purpose.
-        return trim((string) $this->get_setting('model', ''));
+        if ($this->model === null) {
+            $live = helper::get_chat_llmid(
+                $this->provider->get_baseurl(),
+                (string) ($this->provider->config['apikey'] ?? ''),
+                $this->get_chatid()
+            );
+            $this->model = $live !== '' ? $live : trim((string) $this->get_setting('model', ''));
+        }
+        return $this->model;
     }
 
     /**

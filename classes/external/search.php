@@ -91,20 +91,14 @@ class search extends external_api {
             ['contextid' => $contextid, 'query' => $query, 'blockinstanceid' => $blockinstanceid]
         );
 
-        $context = \context::instance_by_id($contextid);
-        // Authorise against the SEARCH BLOCK's own context, not the client-supplied contextid: otherwise a
-        // user could pass an accessible contextid together with another block's id and have this function
-        // search that block's knowledge base (possibly scoped to a course they cannot access). The block
-        // context also drives the course scoping below, so a legitimate call behaves exactly as before.
-        if ($blockinstanceid > 0) {
-            $blockcontext = \context_block::instance($blockinstanceid, IGNORE_MISSING);
-            if (!$blockcontext) {
-                return ['results' => []];
-            }
-            $context = $blockcontext;
-        }
-        self::validate_context($context);
         require_login(null, false);
+        if ($blockinstanceid <= 0) {
+            return ['results' => []];
+        }
+        // Authorised on the search block itself (a client-supplied context never authorises another block);
+        // the page, verified to show the block, drives the course scoping below.
+        $block = \aiprovider_ragflow\local\access::require_block($blockinstanceid, $contextid, ['ragflowsearch']);
+        $context = \context::instance_by_id($contextid);
 
         $query = trim($query);
         if ($query === '') {
@@ -127,21 +121,7 @@ class search extends external_api {
 
         // Optional course scoping via document metadata (only meaningful inside a real course; on
         // site/dashboard pages there is no current course, so the whole KB is searched).
-        $metacondition = null;
-        if ($bconf['scope'] === 'course') {
-            $coursecontext = $context->get_course_context(false);
-            $courseid = $coursecontext ? (int) $coursecontext->instanceid : 0;
-            if ($courseid > SITEID) {
-                $metacondition = [
-                    'logic' => 'and',
-                    'conditions' => [[
-                        'name' => $bconf['coursefield'],
-                        'comparison_operator' => 'in',
-                        'value' => [(string) $courseid],
-                    ]],
-                ];
-            }
-        }
+        $metacondition = self::metadata_condition($bconf, $block->courseid);
 
         // Fewer but better results: request a candidate pool, then apply a relevance floor (a lower one
         // for images/media, which embed with low text similarity), a relevance "cliff" and a cap. An
@@ -297,12 +277,33 @@ class search extends external_api {
     }
 
     /**
+     * The metadata condition of a search block: the current course for scope "course", otherwise none.
+     *
+     * @param array $bconf Block config from {@see block_config()}.
+     * @param int $courseid The course of the page (0 / site = none).
+     * @return array|null
+     */
+    public static function metadata_condition(array $bconf, int $courseid): ?array {
+        if ($bconf['scope'] !== 'course' || $courseid <= SITEID) {
+            return null;
+        }
+        return [
+            'logic' => 'and',
+            'conditions' => [[
+                'name' => $bconf['coursefield'],
+                'comparison_operator' => 'in',
+                'value' => [(string) $courseid],
+            ]],
+        ];
+    }
+
+    /**
      * Read a RAGflow search block instance's configuration (the admin's knowledge-base + scope choice).
      *
      * @param int $blockinstanceid
      * @return array {datasets: string[], scope: string, coursefield: string}
      */
-    private static function block_config(int $blockinstanceid): array {
+    public static function block_config(int $blockinstanceid): array {
         global $DB;
         $default = [
             'datasets' => [],

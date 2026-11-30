@@ -153,13 +153,48 @@ class chat_engine {
     }
 
     /**
+     * Whether a raw failure cause says that RAGflow no longer knows the assistant's language model (it was
+     * removed or re-created in RAGflow while the assistant still points to it).
+     *
+     * @param string $detail The technical cause.
+     * @return bool
+     */
+    protected static function is_model_missing(string $detail): bool {
+        return (bool) preg_match("/llm_id\\b.*\\b(doesn't|does not) exist/i", $detail)
+            || (bool) preg_match('/provider\s+(\S+\s+)?not found for model/i', $detail);
+    }
+
+    /**
+     * The user-facing message for a failure caused by the assistant's missing language model: privileged
+     * viewers (aiprovider/ragflow:viewerrordetails) get the fix, everyone else a neutral line.
+     *
+     * @param string $detail The technical cause.
+     * @param string $chatid The assistant id.
+     * @param int $userid
+     * @return string|null The message, or null when the failure has another cause.
+     */
+    public static function model_missing_message(string $detail, string $chatid, int $userid): ?string {
+        if (!self::is_model_missing($detail)) {
+            return null;
+        }
+        if (has_capability('aiprovider/ragflow:viewerrordetails', \context_system::instance(), $userid)) {
+            $short = \core_text::substr(trim($chatid), 0, 8) . '…';
+            return get_string('error:modelmissing_detail', 'aiprovider_ragflow', $short);
+        }
+        return get_string('error:modelmissing', 'aiprovider_ragflow');
+    }
+
+    /**
      * Classify a raw failure cause into a coarse, stable error type for usage analytics (no localisation,
      * no personal data). Used by the usage events consumed by the RAGflow Dashboard.
      *
      * @param string $detail The technical cause (e.g. from openai_complete()'s out-param).
-     * @return string One of: embedding_contextwindow, embedding, http_5xx, http_4xx, network, unexpected.
+     * @return string One of: modelmissing, embedding_contextwindow, embedding, http_5xx, http_4xx, network, unexpected.
      */
     protected static function classify_error(string $detail): string {
+        if (self::is_model_missing($detail)) {
+            return 'modelmissing';
+        }
         $d = \core_text::strtolower($detail);
         if (strpos($d, 'context') !== false && strpos($d, 'token') !== false) {
             return 'embedding_contextwindow';
@@ -306,7 +341,8 @@ class chat_engine {
             );
             if ($sid === '') {
                 return ['success' => false, 'generatedcontent' => '',
-                    'errormessage' => get_string('error:unexpectedresponse', 'aiprovider_ragflow'),
+                    'errormessage' => self::model_missing_message($errordetail, $cfg->chatid, $userid)
+                        ?? get_string('error:unexpectedresponse', 'aiprovider_ragflow'),
                     'errordetails' => $errordetail,
                     'errortype' => ($errordetail !== '') ? self::classify_error($errordetail) : 'session',
                     'sources' => []];
@@ -314,7 +350,8 @@ class chat_engine {
             $data = helper::session_complete($cfg->base, $cfg->key, $cfg->chatid, $sid, $question, $errordetail);
             if ($data === null) {
                 return ['success' => false, 'generatedcontent' => '',
-                    'errormessage' => get_string('error:unexpectedresponse', 'aiprovider_ragflow'),
+                    'errormessage' => self::model_missing_message($errordetail, $cfg->chatid, $userid)
+                        ?? get_string('error:unexpectedresponse', 'aiprovider_ragflow'),
                     'errordetails' => $errordetail,
                     'errortype' => ($errordetail !== '') ? self::classify_error($errordetail) : 'ragflow',
                     'sources' => []];
@@ -336,7 +373,8 @@ class chat_engine {
             );
             if ($result === null) {
                 return ['success' => false, 'generatedcontent' => '',
-                    'errormessage' => get_string('error:unexpectedresponse', 'aiprovider_ragflow'),
+                    'errormessage' => self::model_missing_message($errordetail, $cfg->chatid, $userid)
+                        ?? get_string('error:unexpectedresponse', 'aiprovider_ragflow'),
                     'errordetails' => $errordetail, 'errortype' => self::classify_error($errordetail),
                     'sources' => []];
             }
@@ -423,6 +461,13 @@ class chat_engine {
             return $missing;
         }
 
+        // A shared Moodle KB is only ever used scoped to a course; without one there is no filter to apply.
+        if ($cfg->datasource === 'thismoodle' && $courseid <= SITEID) {
+            return ['success' => false, 'generatedcontent' => '',
+                'errormessage' => get_string('error:notconfigured', 'aiprovider_ragflow'),
+                'errortype' => 'notconfigured', 'sources' => []];
+        }
+
         // Auto-created KBs start empty; bind the dataset to the assistant once it has parsed content.
         if ($cfg->kbid !== '') {
             helper::ensure_kb_bound($cfg->base, $cfg->key, $cfg->chatid, $cfg->kbid);
@@ -461,7 +506,8 @@ class chat_engine {
         );
         if ($result === null) {
             return ['success' => false, 'generatedcontent' => '',
-                'errormessage' => get_string('error:unexpectedresponse', 'aiprovider_ragflow'),
+                'errormessage' => self::model_missing_message($errordetail, $cfg->chatid, $userid)
+                    ?? get_string('error:unexpectedresponse', 'aiprovider_ragflow'),
                 'errordetails' => $errordetail, 'errortype' => self::classify_error($errordetail),
                 'sources' => []];
         }
@@ -513,7 +559,7 @@ class chat_engine {
      * @param int $courseid
      * @return array
      */
-    protected static function block_metadata_extrabody(\stdClass $cfg, int $courseid): array {
+    public static function block_metadata_extrabody(\stdClass $cfg, int $courseid): array {
         global $CFG;
         // No metadata filter for "Whole knowledge base" (wholekb) or "This course" (thiscourse): both search
         // the assistant's whole KB. thiscourse is a dedicated, Moodle-managed course KB (it IS the scope and
@@ -612,7 +658,7 @@ class chat_engine {
      * @return string
      */
     protected static function strip_markers(string $content): string {
-        return trim(preg_replace('/\s*\[ID:\d+\]/', '', $content));
+        return trim(preg_replace('/\s*\[ID:\s*\d+\]/', '', $content));
     }
 
     /**
@@ -835,7 +881,7 @@ class chat_engine {
         $number = [];
         $sources = [];
         $caches = ['dsurls' => [], 'dsnames' => null];
-        $rewritten = preg_replace_callback('/(\s*)\[ID:(\d+)\]/', function ($m) use (
+        $rewritten = preg_replace_callback('/(\s*)\[ID:\s*(\d+)\]/', function ($m) use (
             $chunks,
             $providerid,
             $userid,
@@ -954,7 +1000,7 @@ class chat_engine {
                 // Sanitise the stored model answer before it is replayed into the chat drawer's HTML —
                 // the same server-side clean_text the live path applies (see external\chat_generate), so
                 // the history-restore path can never render unsanitised RAGflow output.
-                $ct = clean_text(trim(preg_replace('/\s*\[ID:\d+\]/', '', $ct)), FORMAT_HTML);
+                $ct = clean_text(trim(preg_replace('/\s*\[ID:\s*\d+\]/', '', $ct)), FORMAT_HTML);
             }
             if ($role === 'user') {
                 $ct = self::strip_prompt_augmentation($ct);

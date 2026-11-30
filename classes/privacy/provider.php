@@ -56,6 +56,15 @@ class provider implements
             'memory' => 'privacy:metadata:ragflow:memory',
         ], 'privacy:metadata:ragflow');
 
+        // Optional sinks: the RAGflow Dashboard (when installed) and the Moodle log (per-feature opt-in).
+        $collection->add_plugintype_link('local', [
+            'usage' => 'privacy:metadata:dashboard:usage',
+            'content' => 'privacy:metadata:dashboard:content',
+        ], 'privacy:metadata:dashboard');
+        $collection->add_plugintype_link('logstore', [
+            'usage' => 'privacy:metadata:log:usage',
+        ], 'privacy:metadata:log');
+
         return $collection;
     }
 

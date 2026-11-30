@@ -80,7 +80,7 @@ class chat_generate extends external_api {
         int $blockinstanceid = 0,
         string $question = ''
     ): array {
-        global $USER, $DB;
+        global $USER;
 
         [
             'contextid' => $contextid,
@@ -96,34 +96,26 @@ class chat_generate extends external_api {
             'question' => $question,
         ]);
 
-        $context = \context::instance_by_id($contextid);
-        self::validate_context($context);
         require_login(null, false);
 
         $starttime = microtime(true);
         if ($blockinstanceid > 0) {
-            // Block path: enforce the block's own :use capability (derived from its blockname), then run
-            // the stateless block chat scoped to the current course.
-            $record = $DB->get_record('block_instances', ['id' => $blockinstanceid], 'id, blockname');
-            if (!$record) {
-                throw new \invalid_parameter_exception('unknown block instance.');
-            }
-            require_capability('block/' . $record->blockname . ':use', $context);
-            $eventcomponent = 'block_' . $record->blockname;
-            $coursecontext = $context->get_course_context(false);
-            $courseid = $coursecontext ? (int) $coursecontext->instanceid : 0;
+            // Block path: authorised on the block actually used (not merely on the client-supplied context),
+            // then the stateless block chat scoped to the course of the page.
+            $block = \aiprovider_ragflow\local\access::require_block($blockinstanceid, $contextid, ['ragflowtutor']);
+            $context = \context::instance_by_id($contextid);
+            $eventcomponent = 'block_' . $block->blockname;
             $result = \aiprovider_ragflow\chat_engine::generate_block(
                 $blockinstanceid,
                 (int) $USER->id,
                 $prompttext,
-                $courseid
+                $block->courseid
             );
         } else {
-            // Placement path: enforce the calling placement's capability (aiplacement/<name>:use).
-            if (strpos($component, 'aiplacement_') !== 0) {
-                throw new \invalid_parameter_exception('component must be an aiplacement plugin.');
-            }
-            require_capability('aiplacement/' . substr($component, strlen('aiplacement_')) . ':use', $context);
+            // Placement path: the calling placement's own capability (aiplacement/<name>:use).
+            $context = \context::instance_by_id($contextid);
+            self::validate_context($context);
+            \aiprovider_ragflow\local\access::require_placement($component);
             $eventcomponent = $component;
             // The chat runs on the component's own config via the shared engine (RAGflow directly).
             $result = \aiprovider_ragflow\chat_engine::generate($component, (int) $USER->id, $prompttext);

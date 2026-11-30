@@ -142,6 +142,12 @@ class process_generate_text extends abstract_processor {
 
         if (empty($bodyobj->choices) || (isset($bodyobj->code) && $bodyobj->code !== 0)) {
             $message = $bodyobj->message ?? get_string('error:unexpectedresponse', 'aiprovider_ragflow');
+            // A missing model gets a clear message instead of RAGflow's raw one.
+            $message = chat_engine::model_missing_message(
+                (string) $message,
+                $this->get_chatid(),
+                (int) $this->action->get_configuration('userid')
+            ) ?? $message;
             return $this->error_details(400, $message);
         }
 
@@ -162,13 +168,13 @@ class process_generate_text extends abstract_processor {
 
             // RAGflow cites sources inline as [ID:N], where N is a 0-based index into the reference
             // list. Renumber the inline markers to start at 1 so they read naturally for the user.
-            $content = preg_replace_callback('/\[ID:(\d+)\]/', function ($m) {
+            $content = preg_replace_callback('/\[ID:\s*(\d+)\]/', function ($m) {
                 return '[ID:' . ((int) $m[1] + 1) . ']';
             }, (string) $content);
 
             // List the same (now 1-based) numbers so the reader can match them; if there are no inline
             // markers, list every reference.
-            if (preg_match_all('/\[ID:(\d+)\]/', $content, $matches)) {
+            if (preg_match_all('/\[ID:\s*(\d+)\]/', $content, $matches)) {
                 $displaynums = array_values(array_unique(array_map('intval', $matches[1])));
                 sort($displaynums);
             } else {

@@ -59,6 +59,7 @@ class chat_history extends external_api {
         $context = \context::instance_by_id($contextid);
         self::validate_context($context);
         require_login(null, false);
+        \aiprovider_ragflow\local\access::require_placement($component);
 
         return ['messages' => \aiprovider_ragflow\chat_engine::history($component, (int) $USER->id)];
     }

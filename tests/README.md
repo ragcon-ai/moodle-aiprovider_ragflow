@@ -1,6 +1,6 @@
 # Tests – aiprovider_ragflow
 
-**Plugin version:** `2026090200` (release `0.7.1`) — update this line whenever the tests or the plugin
+**Plugin version:** `2026113001` (release `0.7.2`) — update this line whenever the tests or the plugin
 version change.
 
 PHPUnit tests for this plugin. They run automatically in the bundled **moodle-plugin-ci** GitHub Actions
@@ -22,6 +22,7 @@ as defined in each class). Keep it in sync when tests are added, reordered or ch
 | 4 | `test_token_ttl_default_configured_and_floor` | `token_ttl()` returns the default (60 s), honours a configured value (30 s), and floors it at the minimum (15 s). |
 | 5 | `test_action_download_context_guards` | rejects unknown actions and returns `null` when no provider is configured (no RAGflow call is made). |
 | 6 | `test_metadata_link` | `metadata_link()` builds a Moodle `mod/<type>/view.php?id=<id>` URL from full module metadata (trailing wwwroot slash trimmed), else falls back to `file_url`, then `page_url`, then `''`. |
+| 7 | `test_create_chat_payload` | `create_chat()` sends our prompt with quoting **on** and `llm_setting` in the current format, plus the former `prompt` format (mocked HTTP). |
 
 ### `chat_engine_test.php` — metadata filter & error classifier (`\aiprovider_ragflow\chat_engine`)
 
@@ -31,15 +32,16 @@ as defined in each class). Keep it in sync when tests are added, reordered or ch
 | 2 | `test_metadata_external_sharing_filter` | **External Moodle** gates on `external_sharing = 1`. |
 | 3 | `test_metadata_thismoodle_course_scope` | **This Moodle** scopes to the current course via the configured course-metadata field + the site URL (`moodle_url`). |
 | 4 | `test_metadata_thismoodle_without_course` | **This Moodle** outside a real course (site context) applies no filter. |
-| 5 | `test_classify_error` | maps raw failure text to a stable, coarse error type (`embedding_contextwindow` / `embedding` / `http_5xx` / `http_4xx` / `network` / `unexpected`), **including the exact detail strings the session/stateless helpers now emit** (`HTTP 502`, `request exception: …`, `RAGflow code 102: embedding …`). |
-| 6 | `test_strip_markers` | `strip_markers()` removes inline `[ID:n]` citation markers and trims. |
-| 7 | `test_scope_key` | the per-user memory scope key is `<component>-<userid>`. |
-| 8 | `test_language_directive` | `language_directive()` asks the assistant to answer in the current Moodle language, naming the ISO code. |
-| 9 | `test_strip_source_enumeration` | removes an inline "ID n …" source list (and its dangling label), leaves a plain answer untouched, and never strips the whole answer away. |
-| 10 | `test_strip_prompt_augmentation` | a restored user turn is reduced to the original question — the leading "answer in language X" directive and the injected memory-facts block (up to the MEMORY delimiter) are removed; a plain question is unchanged. |
-| 11 | `test_cited_sources` | builds the numbered source list from the answer's `[ID:n]` citations and appends one `Sources:` line of `[[n]]` sentinels, in first-cited order, deduped; a cited chunk is kept regardless of similarity (**no floor** — e.g. an image), and a citation to a missing chunk loses its marker. |
-| 12 | `test_cited_sources_none_without_citations` | a reply that cites nothing (no `[ID:n]` markers — e.g. a *"no answer found"* reply) returns **no sources at all** even when candidate chunks are available, and appends no `Sources:` line — the guarantee that a not-found answer never shows a source. |
-| 13 | `test_is_no_hit_answer` | recognises RAGflow's stock "no relevant content" replies (case-insensitive) so their sources are suppressed even when the assistant declined yet still cited a chunk; a real answer (even one that cites a source) is never treated as a no-hit reply. |
+| 5 | `test_classify_error` | maps raw failure text to a stable, coarse error type (`modelmissing` / `embedding_contextwindow` / `embedding` / `http_5xx` / `http_4xx` / `network` / `unexpected`), **including the exact detail strings the session/stateless helpers now emit** (`HTTP 502`, `request exception: …`, `RAGflow code 102: embedding …`). |
+| 6 | `test_model_missing_message` | a missing model yields the fix for `viewerrordetails` holders, a neutral line for others, and nothing for other causes. |
+| 7 | `test_strip_markers` | `strip_markers()` removes inline `[ID:n]` citation markers (also `[ID: n]`) and trims. |
+| 8 | `test_scope_key` | the per-user memory scope key is `<component>-<userid>`. |
+| 9 | `test_language_directive` | `language_directive()` asks the assistant to answer in the current Moodle language, naming the ISO code. |
+| 10 | `test_strip_source_enumeration` | removes an inline "ID n …" source list (and its dangling label), leaves a plain answer untouched, and never strips the whole answer away. |
+| 11 | `test_strip_prompt_augmentation` | a restored user turn is reduced to the original question — the leading "answer in language X" directive and the injected memory-facts block (up to the MEMORY delimiter) are removed; a plain question is unchanged. |
+| 12 | `test_cited_sources` | builds the numbered source list from the answer's `[ID:n]` citations and appends one `Sources:` line of `[[n]]` sentinels, in first-cited order, deduped; a cited chunk is kept regardless of similarity (**no floor** — e.g. an image), and a citation to a missing chunk loses its marker. |
+| 13 | `test_cited_sources_none_without_citations` | a reply that cites nothing (no `[ID:n]` markers — e.g. a *"no answer found"* reply) returns **no sources at all** even when candidate chunks are available, and appends no `Sources:` line — the guarantee that a not-found answer never shows a source. |
+| 14 | `test_is_no_hit_answer` | recognises RAGflow's stock "no relevant content" replies (case-insensitive) so their sources are suppressed even when the assistant declined yet still cited a chunk; a real answer (even one that cites a source) is never treated as a no-hit reply. |
 
 ### `external/search_test.php` — search result shaping (`\aiprovider_ragflow\external\search`)
 
@@ -67,6 +69,34 @@ as defined in each class). Keep it in sync when tests are added, reordered or ch
 | 1 | `test_is_ok` | `is_ok()` is true only for the OK state. |
 | 2 | `test_is_usable` | `is_usable()` allows ok / degraded / **unverified** and blocks missing / not-configured — the runtime side of "missing ≠ unverified". |
 | 3 | `test_constructor_defaults` | the constructor keeps the given fields and defaults `checkedat` to now, `fromcache` to false. |
+
+### `process_generate_text_test.php` — model sent by a text action (`\aiprovider_ragflow\abstract_processor`)
+
+| # | Test | Verifies |
+|---|---|---|
+| 1 | `test_model_is_read_live_from_assistant` | the request carries the assistant's **current** llm_id (trimmed), not the stored one, and the lookup happens only once per action (mocked HTTP). |
+| 2 | `test_missing_model_is_reported_clearly` | RAGflow's "llm_id doesn't exist" error yields the clear `error:modelmissing` message. |
+| 3 | `test_model_falls_back_to_stored` | a failed lookup (HTTP 503) falls back to the stored llm_id (trimmed). |
+
+### `local/access_test.php` — authorisation of blocks, placements and documents (`\aiprovider_ragflow\local\access`)
+
+Mocked RAGflow; tests needing the Tutor or Helpdesk plugin are skipped when it is not installed.
+
+| # | Test | Verifies |
+|---|---|---|
+| 1 | `test_chat_foreign_block_denied` | per document source (whole KB, this Moodle, this course, external): another course's Tutor cannot be used, whatever page context is supplied; the own one answers. |
+| 2 | `test_chat_own_block_allowed` | the own course's Tutor works on its page and, if shown there, on activity pages. |
+| 3 | `test_chat_page_must_show_block` | a block cannot be combined with a page it is not shown on (both courses accessible). |
+| 4 | `test_chat_requires_use_capability` | the Tutor's `:use` is checked on the block. |
+| 5 | `test_chat_shared_kb_needs_course` | a site-wide Tutor on a shared Moodle KB works in an accessible course only, never unscoped. |
+| 6 | `test_chat_rejects_other_blocks` | a search block is not a chat block. |
+| 7 | `test_download_search_block` | no link through another course's search block (own, foreign or system page context), through the own one with the system context, or without `moodle/block:view`. |
+| 8 | `test_download_tutor_block` | no link through another course's Tutor (own, foreign or system page context). |
+| 9 | `test_download_document_scope` | the document must belong to the dataset and the block's course scope. |
+| 10 | `test_dashboard_block_is_personal` | a block on another user's Dashboard is out of reach, the own one works. |
+| 11 | `test_search_scope` | another course's search block is denied; a site-wide course-scoped block is scoped by the page. |
+| 12 | `test_placement` | placement calls need an installed placement and its system-level capability. |
+| 13 | `test_action_document` | durable links need access to the content's context and the document's course and activity; no guests. |
 
 ## No Behat feature (by design)
 

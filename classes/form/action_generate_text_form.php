@@ -204,7 +204,8 @@ class action_generate_text_form extends action_settings_form {
     public function get_data(): ?\stdClass {
         $data = parent::get_data();
         if ($data && !empty($data->chatid)) {
-            // Derive and store the model (llm_id) from the selected chat assistant.
+            // Derive and store the model (llm_id) of the selected chat assistant – the fallback used when
+            // the live lookup at request time fails.
             $pc = $this->get_provider_config();
             $data->model = \aiprovider_ragflow\helper::get_chat_llmid($pc['baseurl'], $pc['apikey'], $data->chatid);
         }

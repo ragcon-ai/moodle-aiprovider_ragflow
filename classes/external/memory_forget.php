@@ -57,6 +57,7 @@ class memory_forget extends external_api {
         $context = \context::instance_by_id($contextid);
         self::validate_context($context);
         require_login(null, false);
+        \aiprovider_ragflow\local\access::require_placement_component($component);
 
         return ['success' => \aiprovider_ragflow\chat_engine::forget($component, (int) $USER->id)];
     }

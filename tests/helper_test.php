@@ -16,6 +16,7 @@
 
 namespace aiprovider_ragflow;
 
+use GuzzleHttp\Psr7\Response;
 use PHPUnit\Framework\Attributes\CoversClass;
 
 /**
@@ -171,5 +172,29 @@ final class helper_test extends \advanced_testcase {
         $this->assertSame('https://p.example/x', helper::metadata_link((object) ['page_url' => 'https://p.example/x']));
         // Nothing usable -> empty string.
         $this->assertSame('', helper::metadata_link((object) []));
+    }
+
+    /**
+     * create_chat(): sends our prompt with quoting on in the current format (plus the former one), so the
+     * assistant is complete and its answers carry the citations the Sources panel needs.
+     */
+    public function test_create_chat_payload(): void {
+        $history = [];
+        ['mock' => $mock] = $this->get_mocked_http_client($history);
+        $mock->append(new Response(200, [], json_encode(['code' => 0, 'data' => ['id' => 'new1']])));
+
+        $result = helper::create_chat('https://ragflow.example.com', 'k', ' My KB ', ['ds1']);
+
+        $this->assertSame(['id' => 'new1', 'error' => ''], $result);
+        $this->assertCount(1, $history);
+        $sent = json_decode((string) $history[0]['request']->getBody(), true);
+        $this->assertSame('My KB', $sent['name']);
+        $this->assertSame(['ds1'], $sent['dataset_ids']);
+        $this->assertSame(helper::DEFAULT_CHAT_PROMPT, $sent['prompt_config']['system']);
+        $this->assertTrue($sent['prompt_config']['quote']);
+        $this->assertSame([['key' => 'knowledge', 'optional' => false]], $sent['prompt_config']['parameters']);
+        $this->assertSame(['model_type' => 'chat'], $sent['llm_setting']);
+        $this->assertSame(helper::DEFAULT_CHAT_PROMPT, $sent['prompt']['prompt']);
+        $this->assertTrue($sent['prompt']['show_quote']);
     }
 }

@@ -431,14 +431,25 @@ class helper {
         array $datasetids = [],
         string $llm = ''
     ): array {
+        // Our prompt suppresses RAGflow's default "ID 0 / ID 1 / Sources" enumeration in the answer text; we
+        // show sources in a separate panel. That panel is built from the answer's [ID:n] citations, which
+        // RAGflow only adds with quoting on – so quoting must stay enabled.
+        $variables = [['key' => 'knowledge', 'optional' => false]];
         $payload = [
             'name' => trim($name),
-            // Suppress RAGflow's default "ID 0 / ID 1 / Sources" enumeration in the answer text; we show
-            // sources in a separate panel.
+            // Current format. Without llm_setting RAGflow stores an empty list instead of an object, which
+            // leaves the assistant incomplete.
+            'prompt_config' => [
+                'system' => self::DEFAULT_CHAT_PROMPT,
+                'quote' => true,
+                'parameters' => $variables,
+            ],
+            'llm_setting' => ['model_type' => 'chat'],
+            // Former format, ignored by current RAGflow versions.
             'prompt' => [
                 'prompt' => self::DEFAULT_CHAT_PROMPT,
-                'show_quote' => false,
-                'variables' => [['key' => 'knowledge', 'optional' => false]],
+                'show_quote' => true,
+                'variables' => $variables,
             ],
         ];
         if (!empty($datasetids)) {
@@ -498,13 +509,14 @@ class helper {
     }
 
     /**
-     * Upload a small in-memory text document to a dataset. Returns the new document id, or '' on failure.
+     * Upload a document to a dataset. Returns the new document id, or '' on failure. Pass an open stream for
+     * anything of user-controlled size, so it is sent without being loaded into memory.
      *
      * @param string $baseurl
      * @param string $apikey
      * @param string $datasetid
      * @param string $filename
-     * @param string $content
+     * @param string|resource $content
      * @return string
      */
     public static function upload_text_document(
@@ -512,7 +524,7 @@ class helper {
         string $apikey,
         string $datasetid,
         string $filename,
-        string $content
+        $content
     ): string {
         $baseurl = rtrim($baseurl, '/');
         $datasetid = trim($datasetid);
@@ -702,6 +714,34 @@ class helper {
             ];
         }
         return $out;
+    }
+
+    /**
+     * A single document of a dataset with its metadata, or null when it does not belong to the dataset (or
+     * cannot be looked up).
+     *
+     * @param string $baseurl
+     * @param string $apikey
+     * @param string $datasetid
+     * @param string $docid
+     * @return \stdClass|null {id: string, meta: array}
+     */
+    public static function get_document(string $baseurl, string $apikey, string $datasetid, string $docid): ?\stdClass {
+        $datasetid = trim($datasetid);
+        $docid = trim($docid);
+        if ($datasetid === '' || $docid === '') {
+            return null;
+        }
+        $body = self::get(
+            $baseurl,
+            $apikey,
+            '/api/v1/datasets/' . urlencode($datasetid) . '/documents?page=1&page_size=1&id=' . urlencode($docid)
+        );
+        $doc = $body->data->docs[0] ?? null;
+        if (!is_object($doc) || (string) ($doc->id ?? '') !== $docid) {
+            return null;
+        }
+        return (object) ['id' => $docid, 'meta' => (array) ($doc->meta_fields ?? [])];
     }
 
     /**
@@ -948,6 +988,7 @@ class helper {
             'providerid' => (int) $prov->id,
             'base' => $base,
             'key' => $key,
+            'settings' => $actionconf['core_ai\\aiactions\\' . $action]['settings'],
             'datasets' => self::get_chat_datasets($base, $key, $chatid),
         ];
     }
